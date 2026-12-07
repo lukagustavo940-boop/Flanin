@@ -1,0 +1,6 @@
+{
+  "name": "Subway Dash 3D",
+  "description": "Corredor infinito 3D nos trilhos com desvios em três faixas, trens em movimento, hoverboards, jetpack, power-ups e perseguição do guarda.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
