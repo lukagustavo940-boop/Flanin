@@ -96,6 +96,8 @@ export function createRunnerRig(
   const freshMeshes: THREE.Object3D[] = [];
   const shakeMeshes: THREE.Object3D[] = [];
   const flanbotMeshes: THREE.Object3D[] = [];
+  const rukiaMeshes: THREE.Object3D[] = [];
+  const gojoMeshes: THREE.Object3D[] = [];
 
   // Torso (hoodie or Fresh tank top)
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.36), hoodieMat);
@@ -221,6 +223,142 @@ export function createRunnerRig(
   const flanNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.16, 12), flanDarkMat);
   flanNeck.position.set(0, 1.54, 0);
   flanTorsoGroup.add(flanNeck);
+
+  // Rukia's Shinigami Kimono + White Ruffle Trim + White Obi Bow + Flared Pleated Dress ("vestido com babado") + Silver Katana ("espada prata")
+  const rukiaTorsoGroup = new THREE.Group();
+  bodyPivot.add(rukiaTorsoGroup);
+  rukiaMeshes.push(rukiaTorsoGroup);
+
+  const rukiaBlackMat = stdMat({ color: 0x0b0f19, roughness: 0.72, metalness: 0.06 }, curve, 'rukia_black');
+  const rukiaWhiteMat = stdMat({ color: 0xf8fafc, roughness: 0.55, metalness: 0.04 }, curve, 'rukia_white');
+  const rukiaHairMat = stdMat({ color: 0x080b12, roughness: 0.62, metalness: 0.08 }, curve, 'rukia_hair');
+  const rukiaSilverMat = stdMat(
+    { color: 0xf1f5f9, emissive: 0x7dd3fc, emissiveIntensity: 0.18, roughness: 0.14, metalness: 0.94 },
+    curve,
+    'rukia_silver',
+  );
+
+  const rukiaKimonoTop = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.56, 0.32), rukiaBlackMat);
+  rukiaKimonoTop.position.set(0, 1.18, 0);
+  rukiaKimonoTop.castShadow = true;
+  rukiaTorsoGroup.add(rukiaKimonoTop);
+
+  // White inner kimono V-collar
+  const rukiaCollarV = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.045, 8, 16), rukiaWhiteMat);
+  rukiaCollarV.rotation.x = Math.PI / 2;
+  rukiaCollarV.position.set(0, 1.45, 0);
+  rukiaTorsoGroup.add(rukiaCollarV);
+
+  // White Obi Waist Sash + Bow Knot visible on back (+Z)
+  const rukiaObi = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.35), rukiaWhiteMat);
+  rukiaObi.position.set(0, 0.91, 0);
+  rukiaTorsoGroup.add(rukiaObi);
+
+  [-0.1, 0.1].forEach((bx) => {
+    const bowWing = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.08), rukiaWhiteMat);
+    bowWing.position.set(bx, 0.92, 0.19);
+    bowWing.rotation.z = bx < 0 ? 0.32 : -0.32;
+    rukiaTorsoGroup.add(bowWing);
+
+    const bowTail = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.24, 0.04), rukiaWhiteMat);
+    bowTail.position.set(bx * 0.7, 0.76, 0.195);
+    bowTail.rotation.z = bx < 0 ? -0.14 : 0.14;
+    rukiaTorsoGroup.add(bowTail);
+  });
+
+  // Flowing Pleated Black Hakama Dress + Layered White & Black Ruffle Hem ("vestido com babado")
+  const rukiaSkirtCone = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.27, 0.52, 0.68, 18, 1, true),
+    stdMat({ color: 0x0b0f19, roughness: 0.72, metalness: 0.06, side: THREE.DoubleSide }, curve, 'rukia_skirt'),
+  );
+  rukiaSkirtCone.position.set(0, 0.52, 0);
+  rukiaSkirtCone.castShadow = true;
+  rukiaTorsoGroup.add(rukiaSkirtCone);
+
+  for (let p = 0; p < 10; p++) {
+    const ang = (p / 10) * Math.PI * 2;
+    const pleat = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.64, 0.09), rukiaBlackMat);
+    pleat.position.set(Math.sin(ang) * 0.38, 0.51, Math.cos(ang) * 0.36);
+    pleat.rotation.y = ang;
+    pleat.rotation.x = 0.24 * Math.cos(ang);
+    pleat.rotation.z = -0.24 * Math.sin(ang);
+    rukiaTorsoGroup.add(pleat);
+  }
+
+  // Ruffled skirt hem ("babado" scalloped white & black edge)
+  for (let r = 0; r < 14; r++) {
+    const ang = (r / 14) * Math.PI * 2;
+    const ruffle = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 6), r % 2 === 0 ? rukiaBlackMat : rukiaWhiteMat);
+    ruffle.scale.set(1.25, 0.75, 1.0);
+    ruffle.position.set(Math.sin(ang) * 0.50, 0.18, Math.cos(ang) * 0.48);
+    rukiaTorsoGroup.add(ruffle);
+  }
+
+  // Silver Katana (Sode no Shirayuki — "espada prata") strapped across back/hip + white ribbon loop
+  const rukiaSwordGroup = new THREE.Group();
+  rukiaSwordGroup.position.set(0.28, 0.92, 0.22);
+  rukiaSwordGroup.rotation.set(0.15, 0.22, -0.58);
+  rukiaTorsoGroup.add(rukiaSwordGroup);
+
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.15, 0.018), rukiaSilverMat);
+  blade.position.set(0, 0.35, 0);
+  rukiaSwordGroup.add(blade);
+
+  const bladeTip = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.14, 4), rukiaSilverMat);
+  bladeTip.position.set(0, 0.98, 0);
+  rukiaSwordGroup.add(bladeTip);
+
+  const tsuba = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.028, 0.12), rukiaSilverMat);
+  tsuba.position.set(0, -0.24, 0);
+  rukiaSwordGroup.add(tsuba);
+
+  const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.034, 0.32, 8), rukiaWhiteMat);
+  hilt.position.set(0, -0.42, 0);
+  rukiaSwordGroup.add(hilt);
+
+  const ribbonLoop = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.016, 6, 18), rukiaWhiteMat);
+  ribbonLoop.position.set(0.08, -0.64, 0.02);
+  rukiaSwordGroup.add(ribbonLoop);
+
+  const scabbard = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.032, 0.95, 8), rukiaBlackMat);
+  scabbard.position.set(-0.22, -0.28, 0.02);
+  scabbard.rotation.z = 0.28;
+  rukiaSwordGroup.add(scabbard);
+
+  // Gojo's Jujutsu High-Collar Jacket ("gola alta")
+  const gojoTorsoGroup = new THREE.Group();
+  bodyPivot.add(gojoTorsoGroup);
+  gojoMeshes.push(gojoTorsoGroup);
+
+  const gojoUniformMat = stdMat({ color: 0x0f1221, roughness: 0.62, metalness: 0.1 }, curve, 'gojo_uniform');
+  const gojoShadeMat = stdMat({ color: 0x1e1b4b, roughness: 0.55, metalness: 0.14 }, curve, 'gojo_shade');
+  const gojoBlindfoldMat = stdMat({ color: 0x06080f, roughness: 0.72, metalness: 0.08 }, curve, 'gojo_blindfold');
+  const gojoHairMat = stdMat(
+    { color: 0xf8fafc, emissive: 0xbae6fd, emissiveIntensity: 0.14, roughness: 0.5, metalness: 0.05 },
+    curve,
+    'gojo_hair',
+  );
+  const gojoButtonMat = stdMat({ color: 0xfacc15, roughness: 0.25, metalness: 0.85 }, curve, 'gojo_btn');
+
+  // Structured High Collar ("gola alta") wrapping high up around neck & jawline
+  const gojoHighCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.265, 0.30, 16, 1, true), gojoUniformMat);
+  gojoHighCollar.position.set(0, 1.56, 0.01);
+  gojoHighCollar.castShadow = true;
+  gojoTorsoGroup.add(gojoHighCollar);
+
+  const gojoCollarRim = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.032, 8, 18), gojoShadeMat);
+  gojoCollarRim.rotation.x = Math.PI / 2;
+  gojoCollarRim.position.set(0, 1.70, 0.01);
+  gojoTorsoGroup.add(gojoCollarRim);
+
+  const gojoCollarButton = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 10), gojoButtonMat);
+  gojoCollarButton.rotation.x = Math.PI / 2;
+  gojoCollarButton.position.set(0, 1.54, -0.25);
+  gojoTorsoGroup.add(gojoCollarButton);
+
+  const gojoPlacket = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.70, 0.38), gojoShadeMat);
+  gojoPlacket.position.set(0, 1.12, 0);
+  gojoTorsoGroup.add(gojoPlacket);
 
   // Head + Cap + Visor
   const head = new THREE.Group();
@@ -473,17 +611,104 @@ export function createRunnerRig(
     shakeHeadGroup.add(temple);
   });
 
+  // Rukia's Layered Black Bob Hair + Cheek Locks + Center Bang
+  const rukiaHeadGroup = new THREE.Group();
+  head.add(rukiaHeadGroup);
+  rukiaMeshes.push(rukiaHeadGroup);
+
+  const rukiaHairCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.258, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.64),
+    rukiaHairMat,
+  );
+  rukiaHairCap.position.set(0, 0.22, 0.015);
+  rukiaHairCap.castShadow = true;
+  rukiaHeadGroup.add(rukiaHairCap);
+
+  const rukiaBackBob = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.32, 16), rukiaHairMat);
+  rukiaBackBob.scale.set(1.06, 1.0, 0.72);
+  rukiaBackBob.position.set(0, 0.09, 0.11);
+  rukiaHeadGroup.add(rukiaBackBob);
+
+  [-1, 1].forEach((side) => {
+    const cheekLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.24, 4, 8), rukiaHairMat);
+    cheekLock.position.set(side * 0.20, 0.12, -0.06);
+    cheekLock.rotation.z = side * -0.18;
+    rukiaHeadGroup.add(cheekLock);
+
+    const wingTip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 6), rukiaHairMat);
+    wingTip.position.set(side * 0.24, -0.02, 0.10);
+    wingTip.rotation.z = side * 0.65;
+    rukiaHeadGroup.add(wingTip);
+  });
+
+  const rukiaCenterStrand = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.18, 5), rukiaHairMat);
+  rukiaCenterStrand.rotation.x = Math.PI;
+  rukiaCenterStrand.position.set(0, 0.24, -0.225);
+  rukiaHeadGroup.add(rukiaCenterStrand);
+
+  // Gojo's Black Blindfold ("faixa preta") + Tall Spiky White Hair ("cabelo espetado")
+  const gojoHeadGroup = new THREE.Group();
+  head.add(gojoHeadGroup);
+  gojoMeshes.push(gojoHeadGroup);
+
+  const gojoBlindfold = new THREE.Mesh(new THREE.CylinderGeometry(0.242, 0.242, 0.145, 22), gojoBlindfoldMat);
+  gojoBlindfold.position.set(0, 0.225, 0);
+  gojoHeadGroup.add(gojoBlindfold);
+
+  const gojoHairBase = new THREE.Mesh(
+    new THREE.SphereGeometry(0.248, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.45),
+    gojoHairMat,
+  );
+  gojoHairBase.position.set(0, 0.28, 0.01);
+  gojoHeadGroup.add(gojoHairBase);
+
+  // 15 Tall Sharp White Hair Spikes shooting up & out (iconic Gojo silhouette de costas!)
+  const gojoSpikeSpecs: [number, number, number, number, number, number][] = [
+    [0, 0.56, 0.0, 0.08, 0.36, 0],
+    [-0.11, 0.54, 0.04, 0.075, 0.34, 0.35],
+    [0.11, 0.54, 0.04, 0.075, 0.34, -0.35],
+    [-0.20, 0.48, 0.06, 0.068, 0.30, 0.62],
+    [0.20, 0.48, 0.06, 0.068, 0.30, -0.62],
+    [0, 0.52, 0.14, 0.072, 0.32, 0],
+    [-0.13, 0.47, 0.16, 0.065, 0.28, 0.45],
+    [0.13, 0.47, 0.16, 0.065, 0.28, -0.45],
+    [0, 0.41, 0.22, 0.06, 0.25, 0],
+    [-0.19, 0.37, 0.16, 0.055, 0.23, 0.72],
+    [0.19, 0.37, 0.16, 0.055, 0.23, -0.72],
+    [-0.10, 0.52, -0.10, 0.065, 0.30, 0.28],
+    [0.10, 0.52, -0.10, 0.065, 0.30, -0.28],
+    [0, 0.50, -0.16, 0.065, 0.28, 0],
+    [-0.22, 0.40, -0.05, 0.058, 0.24, 0.78],
+    [0.22, 0.40, -0.05, 0.058, 0.24, -0.78],
+  ];
+  gojoSpikeSpecs.forEach(([sx, sy, sz, rad, len, tiltZ], idx) => {
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(rad, len, 6), gojoHairMat);
+    spike.position.set(sx, sy, sz);
+    spike.rotation.z = tiltZ;
+    spike.rotation.x = sz > 0.1 ? 0.32 : sz < -0.08 ? -0.28 : (idx % 2 === 0 ? 0.1 : -0.08);
+    spike.castShadow = true;
+    gojoHeadGroup.add(spike);
+  });
+
   capGroup.visible =
     initialChar.id !== 'tricky' &&
     initialChar.id !== 'flanbot' &&
     initialChar.id !== 'fresh' &&
-    initialChar.id !== 'shake';
+    initialChar.id !== 'shake' &&
+    initialChar.id !== 'rukia' &&
+    initialChar.id !== 'gojo';
   beanieHairGroup.visible = initialChar.id === 'tricky';
   freshMeshes.forEach((m) => {
     m.visible = initialChar.id === 'fresh';
   });
   shakeMeshes.forEach((m) => {
     m.visible = initialChar.id === 'shake';
+  });
+  rukiaMeshes.forEach((m) => {
+    m.visible = initialChar.id === 'rukia';
+  });
+  gojoMeshes.forEach((m) => {
+    m.visible = initialChar.id === 'gojo';
   });
 
   // Flanbot Boombox Head (mounted on articulated head pivot)
@@ -692,6 +917,34 @@ export function createRunnerRig(
     armGroup.add(freshArm);
     freshMeshes.push(freshArm);
 
+    // Rukia wide kimono sleeve + crisp white under-sleeve ruffle ("babado na manga")
+    const rukiaArmGroup = new THREE.Group();
+    armGroup.add(rukiaArmGroup);
+    rukiaMeshes.push(rukiaArmGroup);
+
+    const rukiaSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.145, 0.42, 10), rukiaBlackMat);
+    rukiaSleeve.position.y = -0.22;
+    rukiaSleeve.castShadow = true;
+    rukiaArmGroup.add(rukiaSleeve);
+
+    const rukiaCuffRuffle = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.16, 0.09, 10), rukiaWhiteMat);
+    rukiaCuffRuffle.position.y = -0.45;
+    rukiaArmGroup.add(rukiaCuffRuffle);
+
+    // Gojo fitted dark navy-black Jujutsu sleeve
+    const gojoArmGroup = new THREE.Group();
+    armGroup.add(gojoArmGroup);
+    gojoMeshes.push(gojoArmGroup);
+
+    const gojoSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.092, 0.43, 4, 8), gojoUniformMat);
+    gojoSleeve.position.y = -0.24;
+    gojoSleeve.castShadow = true;
+    gojoArmGroup.add(gojoSleeve);
+
+    const gojoCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.07, 10), gojoShadeMat);
+    gojoCuff.position.y = -0.46;
+    gojoArmGroup.add(gojoCuff);
+
     // Flanbot articulated robot arm
     const flanArm = new THREE.Group();
     armGroup.add(flanArm);
@@ -848,6 +1101,42 @@ export function createRunnerRig(
     legGroup.add(sole);
     standardOnlyMeshes.push(sole);
 
+    // Rukia leg under hakama + white tabi sock & traditional waraji sandal
+    const rukiaLegGroup = new THREE.Group();
+    legGroup.add(rukiaLegGroup);
+    rukiaMeshes.push(rukiaLegGroup);
+
+    const rukiaTabiLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.44, 4, 8), rukiaWhiteMat);
+    rukiaTabiLeg.position.y = -0.32;
+    rukiaLegGroup.add(rukiaTabiLeg);
+
+    const rukiaSandal = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.08, 0.34), rukiaWhiteMat);
+    rukiaSandal.position.set(0, -0.70, -0.04);
+    rukiaLegGroup.add(rukiaSandal);
+
+    const rukiaSandalSole = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.36), stdMat({ color: 0x78350f, roughness: 0.85 }, curve, 'rukia_sandal'));
+    rukiaSandalSole.position.set(0, -0.74, -0.04);
+    rukiaLegGroup.add(rukiaSandalSole);
+
+    // Gojo slim dark Jujutsu pants + boots
+    const gojoLegGroup = new THREE.Group();
+    legGroup.add(gojoLegGroup);
+    gojoMeshes.push(gojoLegGroup);
+
+    const gojoPant = new THREE.Mesh(new THREE.CapsuleGeometry(0.108, 0.45, 4, 10), gojoUniformMat);
+    gojoPant.position.y = -0.3;
+    gojoPant.castShadow = true;
+    gojoLegGroup.add(gojoPant);
+
+    const gojoBoot = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.16, 0.38), gojoBlindfoldMat);
+    gojoBoot.position.set(0, -0.66, -0.06);
+    gojoBoot.castShadow = true;
+    gojoLegGroup.add(gojoBoot);
+
+    const gojoSole = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.4), gojoShadeMat);
+    gojoSole.position.set(0, -0.73, -0.06);
+    gojoLegGroup.add(gojoSole);
+
     // Flanbot articulated robot leg + flared conical boot
     const flanLeg = new THREE.Group();
     legGroup.add(flanLeg);
@@ -938,11 +1227,14 @@ export function createRunnerRig(
     const isTricky = charId === 'tricky';
     const isFresh = charId === 'fresh';
     const isShake = charId === 'shake';
+    const isRukia = charId === 'rukia';
+    const isGojo = charId === 'gojo';
+    const isCustomOutfit = isFlanbot || isTricky || isFresh || isShake || isRukia || isGojo;
     humanMeshes.forEach((m) => {
-      m.visible = !isFlanbot && (!isTricky || m !== torso);
+      m.visible = !isFlanbot && ((!isTricky && !isRukia) || m !== torso);
     });
     standardOnlyMeshes.forEach((m) => {
-      m.visible = !isFlanbot && !isTricky && !isFresh && !isShake;
+      m.visible = !isCustomOutfit;
     });
     trickyMeshes.forEach((m) => {
       m.visible = isTricky;
@@ -953,12 +1245,18 @@ export function createRunnerRig(
     shakeMeshes.forEach((m) => {
       m.visible = isShake;
     });
+    rukiaMeshes.forEach((m) => {
+      m.visible = isRukia;
+    });
+    gojoMeshes.forEach((m) => {
+      m.visible = isGojo;
+    });
     flanbotMeshes.forEach((m) => {
       m.visible = isFlanbot;
     });
-    capGroup.visible = !isFlanbot && !isTricky && !isFresh && !isShake;
+    capGroup.visible = !isCustomOutfit;
     beanieHairGroup.visible = isTricky;
-    capeGroup.visible = !isFlanbot && !isTricky && !isFresh && !isShake;
+    capeGroup.visible = !isCustomOutfit;
   };
   syncCharacterMode(initialChar.id);
 
@@ -1131,6 +1429,12 @@ export function createRunnerRig(
         m.visible = true;
       });
       shakeMeshes.forEach((m) => {
+        m.visible = true;
+      });
+      rukiaMeshes.forEach((m) => {
+        m.visible = true;
+      });
+      gojoMeshes.forEach((m) => {
         m.visible = true;
       });
       flanbotMeshes.forEach((m) => {
@@ -1453,6 +1757,19 @@ export interface WorldAssetCache {
   xmasPineMat: THREE.MeshStandardMaterial;
   xmasTrunkMat: THREE.MeshStandardMaterial;
   xmasWindowMat: THREE.MeshStandardMaterial;
+
+  tunBarrierWallMat: THREE.MeshStandardMaterial;
+  tunBarrierRibMat: THREE.MeshStandardMaterial;
+  tunBarrierBaseMat: THREE.MeshStandardMaterial;
+  tunBarrierPostMat: THREE.MeshStandardMaterial;
+
+  tunStationWallMat: THREE.MeshStandardMaterial;
+  tunStationArchMat: THREE.MeshStandardMaterial;
+  tunStationLightMat: THREE.MeshBasicMaterial;
+  tunSidewalkMat: THREE.MeshStandardMaterial;
+  tunOrangeMat: THREE.MeshStandardMaterial;
+  tunBenchRedMat: THREE.MeshStandardMaterial;
+  tunPlaqueMat: THREE.MeshStandardMaterial;
 }
 
 export function createWorldAssetCache(
@@ -1562,6 +1879,19 @@ export function createWorldAssetCache(
     xmasPineMat: stdMat({ color: 0x15803d, roughness: 0.82, metalness: 0.03 }, curve, 'xmas_pine'),
     xmasTrunkMat: stdMat({ color: 0x78350f, roughness: 0.88, metalness: 0.02 }, curve, 'xmas_trunk'),
     xmasWindowMat: stdMat({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.75, roughness: 0.2 }, curve, 'xmas_win'),
+
+    tunBarrierWallMat: stdMat({ color: 0xea580c, roughness: 0.78, metalness: 0.04, side: THREE.DoubleSide }, curve, 'tun_bar_wall'),
+    tunBarrierRibMat: stdMat({ color: 0x9a3412, roughness: 0.82, metalness: 0.05 }, curve, 'tun_bar_rib'),
+    tunBarrierBaseMat: stdMat({ color: 0x7c2d12, roughness: 0.84, metalness: 0.06 }, curve, 'tun_bar_base'),
+    tunBarrierPostMat: stdMat({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 }, curve, 'tun_bar_post'),
+
+    tunStationWallMat: stdMat({ color: 0xfde68a, roughness: 0.75, metalness: 0.03, side: THREE.DoubleSide }, curve, 'tun_st_wall'),
+    tunStationArchMat: stdMat({ color: 0xb45309, roughness: 0.78, metalness: 0.06 }, curve, 'tun_st_arch'),
+    tunStationLightMat: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+    tunSidewalkMat: stdMat({ color: 0x1e293b, roughness: 0.88, metalness: 0.06 }, curve, 'tun_sidewalk'),
+    tunOrangeMat: stdMat({ color: 0xf97316, emissive: 0xc2410c, emissiveIntensity: 0.22, roughness: 0.4, metalness: 0.1 }, curve, 'tun_orange'),
+    tunBenchRedMat: stdMat({ color: 0xdc2626, roughness: 0.68, metalness: 0.05 }, curve, 'tun_bench_red'),
+    tunPlaqueMat: stdMat({ color: 0x0f172a, roughness: 0.4, metalness: 0.35 }, curve, 'tun_plaque'),
   };
 }
 
@@ -1682,6 +2012,25 @@ export function createBarrierDouble(assets: WorldAssetCache): THREE.Group {
     post.position.set(lx, 0.85, 0);
     g.add(post);
   });
+  return g;
+}
+
+export function createTunnelPillarBarrier(assets: WorldAssetCache): THREE.Group {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.95, 1.85), assets.tunBarrierBaseMat);
+  base.position.set(0, 0.48, 0);
+  base.castShadow = true;
+  g.add(base);
+
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.28, 1.35), assets.tunBarrierRibMat);
+  cap.position.set(0, 1.08, 0);
+  g.add(cap);
+
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.38, 5.2, 0.42), assets.tunBarrierPostMat);
+  post.position.set(0, 3.8, 0);
+  post.castShadow = true;
+  g.add(post);
+
   return g;
 }
 
@@ -1843,6 +2192,9 @@ export function createTrackChunk(
     });
   });
 
+  const openAirGroup = new THREE.Group();
+  chunk.add(openAirGroup);
+
   // Signature Red Brick Arched Viaduct walls flanking both sides
   const topWallGeo = new THREE.BoxGeometry(1.5, 1.35, segmentLength);
   const copingGeo = new THREE.BoxGeometry(1.75, 0.35, segmentLength);
@@ -1856,26 +2208,26 @@ export function createTrackChunk(
   [-5.55, 5.55].forEach((wx) => {
     const topWall = new THREE.Mesh(topWallGeo, assets.brickMat);
     topWall.position.set(wx, 4.15, 0);
-    chunk.add(topWall);
+    openAirGroup.add(topWall);
 
     const coping = new THREE.Mesh(copingGeo, assets.copingMat);
     coping.position.set(wx, 4.95, 0);
-    chunk.add(coping);
+    openAirGroup.add(coping);
 
     for (let i = 0; i < archCount; i++) {
       const pz = -segmentLength / 2 + step * (i + 0.5);
       const pier = new THREE.Mesh(pierGeo, assets.brickMat);
       pier.position.set(wx, 1.8, pz - step * 0.35);
-      chunk.add(pier);
+      openAirGroup.add(pier);
 
       const backPanel = new THREE.Mesh(backPanelGeo, assets.recessMat);
       backPanel.position.set(wx + (wx > 0 ? 0.55 : -0.55), 1.8, pz);
-      chunk.add(backPanel);
+      openAirGroup.add(backPanel);
 
       const bush = new THREE.Mesh((i + segmentIdx) % 2 === 0 ? bushGeoA : bushGeoB, assets.bushMat);
       bush.scale.set(1.0, 0.75, 1.4);
       bush.position.set(wx + (wx > 0 ? 0.1 : -0.1), 5.35, pz);
-      chunk.add(bush);
+      openAirGroup.add(bush);
     }
   });
 
@@ -1887,7 +2239,7 @@ export function createTrackChunk(
   postR.position.set(4.7, 3.2, 0);
   const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.26, 0.26), assets.gantryMat);
   crossBeam.position.set(0, 6.3, 0);
-  chunk.add(postL, postR, crossBeam);
+  openAirGroup.add(postL, postR, crossBeam);
 
   const wireGeo = new THREE.CylinderGeometry(0.025, 0.025, segmentLength, 5);
   const lampBoxGeo = new THREE.BoxGeometry(0.32, 0.55, 0.22);
@@ -1896,16 +2248,16 @@ export function createTrackChunk(
     const wire = new THREE.Mesh(wireGeo, assets.gantryMat);
     wire.rotation.x = Math.PI / 2;
     wire.position.set(lx, 5.95, 0);
-    chunk.add(wire);
+    openAirGroup.add(wire);
 
     const lampBox = new THREE.Mesh(lampBoxGeo, assets.gantryMat);
     lampBox.position.set(lx, 5.75, 0);
-    chunk.add(lampBox);
+    openAirGroup.add(lampBox);
 
     const isRed = (segmentIdx + Math.round(lx)) % 3 === 0;
     const sigGlow = new THREE.Mesh(sigGeo, isRed ? assets.sigRedMat : assets.sigGreenMat);
     sigGlow.position.set(lx, 5.75, 0.13);
-    chunk.add(sigGlow);
+    openAirGroup.add(sigGlow);
   });
 
   // 1) Classic City Scenery (alternating black & white buildings)
@@ -2145,6 +2497,126 @@ export function createTrackChunk(
   });
   chunk.add(christmasScenery);
 
+  // 5) Tunnel with Barrier ("Tunel com barreira" — Terracotta ribbed arch tunnel)
+  const tunnelBarrierGroup = new THREE.Group();
+  tunnelBarrierGroup.visible = false;
+  [-12, 6].forEach((bayZ) => {
+    const archShell = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.1, 5.1, 13.2, 18, 1, true, 0, Math.PI),
+      assets.tunBarrierWallMat,
+    );
+    archShell.rotation.z = Math.PI / 2;
+    archShell.rotation.y = Math.PI / 2;
+    archShell.position.set(0, 1.9, bayZ);
+    tunnelBarrierGroup.add(archShell);
+
+    [-4.95, 4.95].forEach((wx) => {
+      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.5, 13.2), assets.tunBarrierWallMat);
+      sideWall.position.set(wx, 1.25, bayZ);
+      tunnelBarrierGroup.add(sideWall);
+    });
+
+    for (let r = -2; r <= 2; r++) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(4.95, 0.18, 8, 20, Math.PI), assets.tunBarrierRibMat);
+      rib.position.set(0, 1.9, bayZ + r * 2.8);
+      tunnelBarrierGroup.add(rib);
+    }
+
+    // Lush green bush visible in the open bay slot beside the tunnel
+    [-6.3, 6.3].forEach((bx) => {
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), assets.bushMat);
+      b.position.set(bx, 0.9, bayZ - 9.0);
+      tunnelBarrierGroup.add(b);
+    });
+  });
+  chunk.add(tunnelBarrierGroup);
+
+  // 6) Tunnel Without Barrier ("Tunel sem barreira" — Cream subway vault, glowing ceiling strip, orange-trim sidewalks, red/orange benches & wall posters)
+  const tunnelSidewalkGroup = new THREE.Group();
+  tunnelSidewalkGroup.visible = false;
+
+  const vaultShell = new THREE.Mesh(
+    new THREE.CylinderGeometry(5.35, 5.35, segmentLength, 20, 1, true, 0, Math.PI),
+    assets.tunStationWallMat,
+  );
+  vaultShell.rotation.z = Math.PI / 2;
+  vaultShell.rotation.y = Math.PI / 2;
+  vaultShell.position.set(0, 2.2, 0);
+  tunnelSidewalkGroup.add(vaultShell);
+
+  // Warm glowing ceiling strip light down the center
+  const ceilingLightStrip = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.16, segmentLength), assets.tunStationLightMat);
+  ceilingLightStrip.position.set(0, 7.38, 0);
+  tunnelSidewalkGroup.add(ceilingLightStrip);
+
+  // Left & Right Elevated Station Sidewalks ("calçadas ao lado") with bright orange safety edges!
+  [-3.15, 3.15].forEach((sx) => {
+    const sidewalkDeck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.26, segmentLength), assets.tunSidewalkMat);
+    sidewalkDeck.position.set(sx, 0.13, 0);
+    sidewalkDeck.receiveShadow = true;
+    tunnelSidewalkGroup.add(sidewalkDeck);
+
+    const orangeTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.27, segmentLength),
+      assets.tunOrangeMat,
+    );
+    orangeTrim.position.set(sx > 0 ? 1.48 : -1.48, 0.135, 0);
+    tunnelSidewalkGroup.add(orangeTrim);
+
+    const wallPanel = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.5, segmentLength), assets.tunStationWallMat);
+    wallPanel.position.set(sx > 0 ? 5.15 : -5.15, 1.35, 0);
+    tunnelSidewalkGroup.add(wallPanel);
+  });
+
+  // Station Arch Portals, Wall Plaques, Red/Orange Benches & Vintage Lamps along the segment
+  [-12, 0, 12].forEach((pz, pIdx) => {
+    const portalArch = new THREE.Mesh(new THREE.TorusGeometry(5.12, 0.26, 8, 22, Math.PI), assets.tunStationArchMat);
+    portalArch.position.set(0, 2.2, pz);
+    tunnelSidewalkGroup.add(portalArch);
+
+    [-1, 1].forEach((sideSign) => {
+      // Angled ochre station pillar + black wall plaque
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.85, 3.6, 1.35), assets.tunStationArchMat);
+      pillar.position.set(sideSign * 4.55, 2.0, pz);
+      tunnelSidewalkGroup.add(pillar);
+
+      const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.25, 0.9), assets.tunPlaqueMat);
+      plaque.position.set(sideSign * 4.1, 2.4, pz);
+      tunnelSidewalkGroup.add(plaque);
+
+      // Red plinth + 3 orange cushioned subway seats between pillars
+      if (pIdx < 2) {
+        const bz = pz + 6;
+        const benchPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.52, 3.8), assets.tunBenchRedMat);
+        benchPlinth.position.set(sideSign * 4.35, 0.52, bz);
+        tunnelSidewalkGroup.add(benchPlinth);
+
+        for (let s = -1; s <= 1; s++) {
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.95), assets.tunOrangeMat);
+          seat.position.set(sideSign * 4.22, 0.84, bz + s * 1.15);
+          tunnelSidewalkGroup.add(seat);
+          const backRest = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.56, 0.95), assets.tunOrangeMat);
+          backRest.position.set(sideSign * 4.55, 1.14, bz + s * 1.15);
+          tunnelSidewalkGroup.add(backRest);
+        }
+
+        // Framed subway wall poster above bench
+        const posterFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.85, 2.6), assets.tunPlaqueMat);
+        posterFrame.position.set(sideSign * 4.82, 2.8, bz);
+        tunnelSidewalkGroup.add(posterFrame);
+        const posterInner = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.45, 2.1), assets.tunBenchRedMat);
+        posterInner.position.set(sideSign * 4.80, 2.8, bz);
+        tunnelSidewalkGroup.add(posterInner);
+      }
+    });
+  });
+
+  chunk.add(tunnelSidewalkGroup);
+
+  chunk.userData.openAirGroup = openAirGroup;
+  chunk.userData.tunnelBarrierGroup = tunnelBarrierGroup;
+  chunk.userData.tunnelSidewalkGroup = tunnelSidewalkGroup;
+  chunk.userData.tunnelMode = 'none';
   chunk.userData.scenery = {
     classic: classicScenery,
     desert: desertScenery,

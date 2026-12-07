@@ -14,6 +14,7 @@ import {
   createRunnerRig,
   createTrackChunk,
   createTrainCar,
+  createTunnelPillarBarrier,
   createWorldAssetCache,
   DogRig,
   GuardRig,
@@ -51,7 +52,8 @@ const TRAIN_HALF_LEN = 7.8;
 const TRAIN_ROOF_Y = 3.38;
 const RAMP_LEN = 6.4;
 
-type ObstacleKind = 'train_static' | 'train_ramp' | 'train_moving' | 'barrier_low' | 'barrier_high' | 'barrier_mid';
+type ObstacleKind = 'train_static' | 'train_ramp' | 'train_moving' | 'barrier_low' | 'barrier_high' | 'barrier_mid' | 'barrier_pillar';
+type TunnelMode = 'none' | 'tunnel_barrier' | 'tunnel_sidewalk';
 
 interface ObstacleEntity {
   id: number;
@@ -127,7 +129,7 @@ export class SubwayEngine {
   private curveTargetY = -0.0002;
   private curveSwitchTimer = 14;
 
-  private trackChunks: { group: THREE.Group; z: number }[] = [];
+  private trackChunks: { group: THREE.Group; z: number; tunnelMode: TunnelMode }[] = [];
   private obstacles: ObstacleEntity[] = [];
   private collectibles: CollectibleEntity[] = [];
   private sparks: ParticleSpark[] = [];
@@ -157,6 +159,11 @@ export class SubwayEngine {
   private lastPatternWasThreeRows = false;
   private nextThreeRowsDist = 95 + Math.random() * 145;
   private chunksSinceRamp = 1;
+  private nextTunnelZoneDist = 92;
+  private activeTunnelChunksRemaining = 0;
+  private activeTunnelKind: Exclude<TunnelMode, 'none'> = 'tunnel_barrier';
+  private nextTunnelPick: Exclude<TunnelMode, 'none'> = 'tunnel_barrier';
+  private tunnelTrainSeqIndex = 0;
 
   // Runner Gameplay State
   private phase: GamePhase = 'menu';
@@ -214,6 +221,7 @@ export class SubwayEngine {
   private invincibilityTimer = 0;
   private headstartWindow = 0;
   private headstartBurstTimer = 0;
+  private jetpackLandingSafeTimer = 0;
   private boosterWindow = 0;
   private boosterStacksUsed = 0;
 
@@ -427,7 +435,7 @@ export class SubwayEngine {
       const chunk = createTrackChunk(SEGMENT_LENGTH, this.worldAssets, i + 10);
       chunk.position.z = z;
       this.scene.add(chunk);
-      this.trackChunks.push({ group: chunk, z });
+      this.trackChunks.push({ group: chunk, z, tunnelMode: 'none' });
     }
   }
 
@@ -566,6 +574,7 @@ export class SubwayEngine {
     this.invincibilityTimer = 0;
     this.headstartWindow = 4.5;
     this.headstartBurstTimer = 0;
+    this.jetpackLandingSafeTimer = 0;
     this.boosterWindow = 4.5;
     this.boosterStacksUsed = 0;
     this.saveMeUsesThisRun = 0;
@@ -575,6 +584,8 @@ export class SubwayEngine {
     this.nightBlend = 1;
     this.currentWeather = 'night';
     this.applyClimateVisuals(1);
+
+    this.resetChunksToOpenAir();
 
     this.camX = 0;
     this.camY = 3.25;
@@ -594,6 +605,7 @@ export class SubwayEngine {
 
   public returnToMenu() {
     this.clearDynamicEntities();
+    this.resetChunksToOpenAir();
     this.phase = 'menu';
     this.gameMode = this.saveData.gameMode;
     this.noCoinElapsed = 0;
@@ -605,6 +617,7 @@ export class SubwayEngine {
     this.runnerVy = 0;
     this.rollTimer = 0;
     this.jetpackTimer = 0;
+    this.jetpackLandingSafeTimer = 0;
     this.hoverboardTimer = 0;
     this.magnetTimer = 0;
     this.sneakersTimer = 0;
@@ -761,6 +774,72 @@ export class SubwayEngine {
 
   // ==================== WORLD GENERATION ====================
 
+  private resetChunksToOpenAir() {
+    for (let i = 0; i < this.trackChunks.length; i++) {
+      const c = this.trackChunks[i];
+      c.z = -(i - 1) * SEGMENT_LENGTH;
+      c.group.position.z = c.z;
+      c.tunnelMode = 'none';
+      this.syncChunkVisuals(c);
+    }
+    this.nextTunnelZoneDist = 92;
+    this.activeTunnelChunksRemaining = 0;
+    this.nextTunnelPick = 'tunnel_barrier';
+    this.tunnelTrainSeqIndex = 0;
+  }
+
+  private syncChunkVisuals(chunk: { group: THREE.Group; tunnelMode: TunnelMode }) {
+    const openAir = chunk.group.userData.openAirGroup as THREE.Group | undefined;
+    const tunBar = chunk.group.userData.tunnelBarrierGroup as THREE.Group | undefined;
+    const tunSide = chunk.group.userData.tunnelSidewalkGroup as THREE.Group | undefined;
+    const scenery = chunk.group.userData.scenery as Record<GameMapId, THREE.Group> | undefined;
+
+    const isOpen = chunk.tunnelMode === 'none';
+    if (openAir) openAir.visible = isOpen;
+    if (tunBar) tunBar.visible = chunk.tunnelMode === 'tunnel_barrier';
+    if (tunSide) tunSide.visible = chunk.tunnelMode === 'tunnel_sidewalk';
+    if (scenery) {
+      scenery.classic.visible = isOpen && this.currentMapId === 'classic';
+      scenery.desert.visible = isOpen && this.currentMapId === 'desert';
+      scenery.cybernetic.visible = isOpen && this.currentMapId === 'cybernetic';
+      scenery.christmas.visible = isOpen && this.currentMapId === 'christmas';
+    }
+  }
+
+  private getChunkModeAtZ(z: number): TunnelMode {
+    for (const c of this.trackChunks) {
+      if (Math.abs(z - c.z) <= SEGMENT_LENGTH * 0.52) {
+        return c.tunnelMode;
+      }
+    }
+    return 'none';
+  }
+
+  private isJetpackLandingZone(zStart: number): boolean {
+    if (this.jetpackLandingSafeTimer > 0) return true;
+    if (this.jetpackTimer <= 0) return false;
+    const flyMult = this.headstartBurstTimer > 0 ? 2.2 : 1.72;
+    const remDist = this.jetpackTimer * (this.baseSpeed * flyMult);
+    const aheadDist = Math.max(0, -zStart);
+    return aheadDist >= Math.max(0, remDist - 26) && aheadDist <= remDist + 38;
+  }
+
+  private hasRampTrainNear(zMin: number, zMax: number): boolean {
+    for (const obs of this.obstacles) {
+      if (obs.cleared || !obs.hasRamp) continue;
+      if (obs.z >= zMin && obs.z <= zMax) return true;
+    }
+    return false;
+  }
+
+  private hasMovingTrainNear(zMin: number, zMax: number): boolean {
+    for (const obs of this.obstacles) {
+      if (obs.cleared || obs.speedOffset <= 0) continue;
+      if (obs.z >= zMin && obs.z <= zMax) return true;
+    }
+    return false;
+  }
+
   private clearDynamicEntities() {
     for (const o of this.obstacles) this.scene.remove(o.mesh);
     for (const c of this.collectibles) this.scene.remove(c.mesh);
@@ -786,7 +865,9 @@ export class SubwayEngine {
     const patternRoll = Math.random();
     const variants = ['blue_yellow', 'green_orange', 'red_white', 'graffiti'] as const;
     const pickVariant = () => variants[Math.floor(Math.random() * variants.length)];
-    const canSpawnRamp = this.chunksSinceRamp >= 2;
+    const nearbyMoving = this.hasMovingTrainNear(zStart - 45, zStart + 45);
+    const nearbyRamp = this.hasRampTrainNear(zStart - 45, zStart + 45);
+    const canSpawnRamp = this.chunksSinceRamp >= 2 && !nearbyMoving;
 
     // Training Mode: ONLY 3-row coins ("3 fileiras") + white barriers, zero trains!
     if (this.gameMode === 'training') {
@@ -815,6 +896,58 @@ export class SubwayEngine {
       return;
     }
 
+    // Tunnel Zones ("Tunel com barreira" & "Tunel sem barreira")
+    const chunkMode = this.getChunkModeAtZ(zStart - 8);
+    const isLandingClear = this.isJetpackLandingZone(zStart);
+
+    if (chunkMode === 'tunnel_sidewalk') {
+      // Tunnel WITHOUT Barrier: coins ONLY on the left & right elevated sidewalks (0 & 2), NONE in center (1)!
+      this.tunnelTrainSeqIndex = 0;
+      this.lastPatternWasThreeRows = false;
+      this.chunksSinceRamp += 1;
+      this.spawnCoinLine(0, 1.02, zStart - 2, 6, 2.5);
+      this.spawnCoinLine(2, 1.02, zStart - 2, 6, 2.5);
+      if (Math.random() < 0.35) {
+        this.maybeSpawnSpecialItem(Math.random() < 0.5 ? 0 : 2, 1.25, zStart - 17);
+      }
+      this.nextSpawnZ = zStart - 20;
+      return;
+    }
+
+    if (chunkMode === 'tunnel_barrier') {
+      // Tunnel WITH Barrier: central divider pillars on center lane (1) + alternating train sequence Left -> Right -> Left -> Right -> Left!
+      this.lastPatternWasThreeRows = false;
+      this.chunksSinceRamp += 1;
+      const seq: (0 | 2)[] = [0, 2, 0, 2, 0];
+      const trainLane = seq[this.tunnelTrainSeqIndex % seq.length];
+      const openLane = trainLane === 0 ? 2 : 0;
+      this.tunnelTrainSeqIndex += 1;
+
+      this.spawnTunnelPillar(1, zStart - 11);
+      if (!isLandingClear) {
+        this.spawnTrain(trainLane, zStart - 11, pickVariant(), false, 0);
+      }
+      this.spawnCoinLine(openLane, 0.75, zStart - 3, 6, 2.4);
+      this.nextSpawnZ = zStart - 21.5;
+      return;
+    }
+
+    this.tunnelTrainSeqIndex = 0;
+
+    // Jetpack Landing Safe Zone: ALWAYS drop onto a train-free stretch!
+    if (isLandingClear) {
+      this.lastPatternWasThreeRows = false;
+      this.chunksSinceRamp += 1;
+      const freeLane = Math.floor(Math.random() * 3);
+      this.spawnCoinLine(freeLane, 0.75, zStart - 2, 6, 2.2);
+      const otherLanes = [0, 1, 2].filter((l) => l !== freeLane);
+      if (Math.random() < 0.5) {
+        this.spawnBarrier(otherLanes[0], zStart - 10, 'barrier_low');
+      }
+      this.nextSpawnZ = zStart - 24;
+      return;
+    }
+
     // Randomized "3 fileiras" checkpoint per run (changes every run, never spams, zero trains in corridor)
     if (spawnedDist >= this.nextThreeRowsDist && !this.lastPatternWasThreeRows) {
       const threeRowZ = zStart - 8;
@@ -830,7 +963,7 @@ export class SubwayEngine {
       return;
     }
 
-    // Easy opening stretch (< 130m): randomized trains (mostly no ramp) + barriers, always 1-2 open lanes
+    // Easy opening stretch (< 130m): randomized trains (if ramp spawns, NO moving train!)
     if (spawnedDist < 130) {
       const wasThreeRows = this.lastPatternWasThreeRows;
       this.lastPatternWasThreeRows = false;
@@ -845,7 +978,7 @@ export class SubwayEngine {
         this.chunksSinceRamp += 1;
       } else {
         const useRamp = canSpawnRamp && Math.random() < 0.3;
-        const movingSpeed = !useRamp && spawnedDist > 50 && Math.random() < 0.35 ? 4.5 + Math.random() * 2.5 : 0;
+        const movingSpeed = !useRamp && !nearbyRamp && spawnedDist > 50 && Math.random() < 0.35 ? 4.5 + Math.random() * 2.5 : 0;
         const trainZ = zStart - (movingSpeed > 0 ? 18 : 9 + Math.random() * 5);
         this.spawnTrain(trainLane, trainZ, pickVariant(), useRamp, movingSpeed);
         if (useRamp) {
@@ -891,7 +1024,7 @@ export class SubwayEngine {
     this.lastPatternWasThreeRows = false;
 
     if (patternRoll < 0.34 || (patternRoll >= 0.86 && !canSpawnRamp)) {
-      // Pattern A: Random 1-2 Train Mix (varied variants, staggered Z, rare ramps!)
+      // Pattern A: Random 1-2 Train Mix — if useRamp is true, NO moving train spawns in this pattern!
       const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
       const laneA = lanes[0];
       const laneB = lanes[1];
@@ -899,7 +1032,7 @@ export class SubwayEngine {
 
       const twoTrains = Math.random() < 0.48 + diff * 0.32;
       const useRamp = canSpawnRamp && Math.random() < 0.28;
-      const moveA = !useRamp && Math.random() < 0.32;
+      const moveA = !useRamp && !nearbyRamp && Math.random() < 0.32;
       const zA = zStart - (moveA ? 18 + Math.random() * 6 : 8 + Math.random() * 6);
       const speedA = moveA ? 4.8 + diff * 7.2 + Math.random() * 2.5 : 0;
 
@@ -918,7 +1051,8 @@ export class SubwayEngine {
       }
 
       if (twoTrains) {
-        const moveB = !moveA && Math.random() < 0.28;
+        // Strict rule: if a ramp spawned anywhere in this pattern or nearby, NO moving train!
+        const moveB = !useRamp && !nearbyRamp && !moveA && Math.random() < 0.28;
         const zB = zStart - (moveB ? 19 + Math.random() * 7 : 9 + Math.random() * 8);
         const speedB = moveB ? 5.2 + diff * 7.0 : 0;
         this.spawnTrain(laneB, zB, pickVariant(), false, speedB);
@@ -934,27 +1068,31 @@ export class SubwayEngine {
 
       this.nextSpawnZ = zStart - (30 + spacingSlack);
     } else if (patternRoll < 0.62) {
-      // Pattern B: Oncoming Moving Train + Random Side Train / Hurdle + Free Lane
+      // Pattern B: If a ramp spawns, NEVER spawn a moving train in the same stretch!
       const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
-      const movingLane = lanes[0];
-      const sideLane = lanes[1];
+      const laneA = lanes[0];
+      const laneB = lanes[1];
       const freeLane = lanes[2];
 
-      const trainSpeed = 5.2 + Math.random() * 3.5 + diff * 7.5;
-      this.spawnTrain(movingLane, zStart - (18 + Math.random() * 7), pickVariant(), false, trainSpeed);
-
-      if (Math.random() < 0.72) {
-        const sideRamp = canSpawnRamp && Math.random() < 0.24;
-        const sideZ = zStart - (8 + Math.random() * 7);
-        this.spawnTrain(sideLane, sideZ, pickVariant(), sideRamp, 0);
-        if (sideRamp) {
+      const spawnMoving = !nearbyRamp && Math.random() < 0.62;
+      if (spawnMoving) {
+        const trainSpeed = 5.2 + Math.random() * 3.5 + diff * 7.5;
+        this.spawnTrain(laneA, zStart - (18 + Math.random() * 7), pickVariant(), false, trainSpeed);
+        if (Math.random() < 0.72) {
+          this.spawnTrain(laneB, zStart - (8 + Math.random() * 7), pickVariant(), false, 0);
+        } else {
+          this.spawnBarrier(laneB, zStart - 8, Math.random() < 0.5 ? 'barrier_low' : 'barrier_mid');
+        }
+        this.chunksSinceRamp += 1;
+      } else {
+        const useRamp = canSpawnRamp && Math.random() < 0.55;
+        this.spawnTrain(laneA, zStart - (9 + Math.random() * 5), pickVariant(), useRamp, 0);
+        if (useRamp) {
           this.chunksSinceRamp = 0;
         } else {
           this.chunksSinceRamp += 1;
         }
-      } else {
-        this.chunksSinceRamp += 1;
-        this.spawnBarrier(sideLane, zStart - 8, Math.random() < 0.5 ? 'barrier_low' : 'barrier_mid');
+        this.spawnBarrier(laneB, zStart - 8, Math.random() < 0.5 ? 'barrier_low' : 'barrier_mid');
       }
 
       this.spawnCoinLine(freeLane, 0.75, zStart, 6, 2.3);
@@ -965,14 +1103,14 @@ export class SubwayEngine {
 
       this.nextSpawnZ = zStart - (32 + spacingSlack);
     } else if (patternRoll < 0.86) {
-      // Pattern C: Train + Hurdle Gauntlet Mix (keeps trains present alongside barriers!)
+      // Pattern C: Train + Hurdle Gauntlet Mix
       const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
       const trainLane = lanes[0];
       const hurdleLaneA = lanes[1];
       const hurdleLaneB = lanes[2];
       const kinds: ('barrier_low' | 'barrier_high' | 'barrier_mid')[] = ['barrier_low', 'barrier_high', 'barrier_mid'];
 
-      const isMoving = diff > 0.16 && Math.random() < 0.42;
+      const isMoving = !nearbyRamp && diff > 0.16 && Math.random() < 0.42;
       const useRamp = !isMoving && canSpawnRamp && Math.random() < 0.22;
       const trainZ = zStart - (isMoving ? 19 + Math.random() * 6 : 8 + Math.random() * 8);
       const speed = isMoving ? 5.0 + diff * 7.2 : 0;
@@ -998,7 +1136,7 @@ export class SubwayEngine {
 
       this.nextSpawnZ = zStart - (29 + spacingSlack);
     } else {
-      // Pattern D: Triple-Lane Train Yard (only runs when ramp cooldown allows)
+      // Pattern D: Triple-Lane Train Yard (stationary + 1 ramp, zero moving trains)
       this.chunksSinceRamp = 0;
       const rampLane = Math.floor(Math.random() * 3);
 
@@ -1022,6 +1160,9 @@ export class SubwayEngine {
   }
 
   private canMoveTrainInLane(lane: number, spawnZ: number): boolean {
+    if (this.hasRampTrainNear(spawnZ - 48, spawnZ + 48)) {
+      return false;
+    }
     for (const obs of this.obstacles) {
       if (obs.cleared || obs.lane !== lane) continue;
       if (!obs.kind.startsWith('train_')) continue;
@@ -1041,8 +1182,8 @@ export class SubwayEngine {
     hasRamp: boolean,
     speedOffset: number,
   ) {
-    // Hard guard: a moving train NEVER shares a ramp and NEVER spawns behind a ramp/blocked lane
-    const safeRamp = speedOffset > 0 ? false : hasRamp;
+    // Hard guard: moving train NEVER spawns alongside/near a ramp train, and never shares a ramp
+    const safeRamp = speedOffset > 0 || this.hasMovingTrainNear(z - 45, z + 45) ? false : hasRamp;
     let safeSpeed = safeRamp ? 0 : speedOffset;
     if (safeSpeed > 0 && !this.canMoveTrainInLane(lane, z)) {
       safeSpeed = 0;
@@ -1059,6 +1200,24 @@ export class SubwayEngine {
       z,
       speedOffset: safeSpeed,
       hasRamp: safeRamp,
+      cleared: false,
+      dodgedCounted: false,
+      mesh,
+    });
+  }
+
+  private spawnTunnelPillar(lane: number, z: number) {
+    const mesh = createTunnelPillarBarrier(this.worldAssets);
+    mesh.position.set(LANE_XS[lane], 0, z);
+    this.scene.add(mesh);
+
+    this.obstacles.push({
+      id: this.nextEntityId++,
+      kind: 'barrier_pillar',
+      lane,
+      z,
+      speedOffset: 0,
+      hasRamp: false,
       cleared: false,
       dodgedCounted: false,
       mesh,
@@ -1252,6 +1411,15 @@ export class SubwayEngine {
     }
   }
 
+  private clearTrainsWithin(maxDistZ: number) {
+    for (const obs of this.obstacles) {
+      if (obs.kind.startsWith('train_') && obs.z > -maxDistZ && obs.z < 12) {
+        obs.cleared = true;
+        obs.mesh.visible = false;
+      }
+    }
+  }
+
   // ==================== MAIN TICK ====================
 
   private tick = () => {
@@ -1396,7 +1564,14 @@ export class SubwayEngine {
     if (this.headstartWindow > 0) this.headstartWindow = Math.max(0, this.headstartWindow - dt);
     if (this.boosterWindow > 0) this.boosterWindow = Math.max(0, this.boosterWindow - dt);
     if (this.headstartBurstTimer > 0) this.headstartBurstTimer = Math.max(0, this.headstartBurstTimer - dt);
-    if (this.jetpackTimer > 0) this.jetpackTimer = Math.max(0, this.jetpackTimer - dt);
+    if (this.jetpackLandingSafeTimer > 0) this.jetpackLandingSafeTimer = Math.max(0, this.jetpackLandingSafeTimer - dt);
+    if (this.jetpackTimer > 0) {
+      this.jetpackTimer = Math.max(0, this.jetpackTimer - dt);
+      if (this.jetpackTimer === 0) {
+        this.jetpackLandingSafeTimer = 1.6;
+        this.clearTrainsWithin(36);
+      }
+    }
     if (this.magnetTimer > 0) this.magnetTimer = Math.max(0, this.magnetTimer - dt);
     if (this.multTimer > 0) this.multTimer = Math.max(0, this.multTimer - dt);
     if (this.sneakersTimer > 0) this.sneakersTimer = Math.max(0, this.sneakersTimer - dt);
@@ -1437,11 +1612,29 @@ export class SubwayEngine {
     this.nightBlend = THREE.MathUtils.damp(this.nightBlend, isNightZone ? 1 : 0, 1.1, dt);
     this.applyClimateVisuals(this.nightBlend);
 
-    // 3. Scroll & recycle track chunks
+    // 3. Scroll & recycle track chunks (assigning Tunnel Zones cleanly in sync with scenery)
     for (const chunk of this.trackChunks) {
       chunk.z += dz;
       if (chunk.z > SEGMENT_LENGTH) {
         chunk.z -= this.trackChunks.length * SEGMENT_LENGTH;
+        if (this.gameMode !== 'training' && this.jetpackTimer <= 0) {
+          if (this.activeTunnelChunksRemaining > 0) {
+            chunk.tunnelMode = this.activeTunnelKind;
+            this.activeTunnelChunksRemaining -= 1;
+          } else if (this.distance >= this.nextTunnelZoneDist) {
+            this.activeTunnelKind = this.nextTunnelPick;
+            chunk.tunnelMode = this.activeTunnelKind;
+            this.activeTunnelChunksRemaining = this.activeTunnelKind === 'tunnel_barrier' ? 2 : 1;
+            this.nextTunnelPick =
+              this.activeTunnelKind === 'tunnel_barrier' ? 'tunnel_sidewalk' : 'tunnel_barrier';
+            this.nextTunnelZoneDist = this.distance + 175;
+          } else {
+            chunk.tunnelMode = 'none';
+          }
+        } else {
+          chunk.tunnelMode = 'none';
+        }
+        this.syncChunkVisuals(chunk);
       }
       chunk.group.position.z = chunk.z;
     }
@@ -1591,6 +1784,12 @@ export class SubwayEngine {
   private computeSupportHeight(rx: number): { supportY: number; onRamp: boolean } {
     let highest = 0;
     let onRamp = false;
+
+    // Elevated left & right sidewalks in Tunnel Without Barrier
+    if (this.getChunkModeAtZ(0) === 'tunnel_sidewalk' && Math.abs(rx) > 1.35) {
+      highest = 0.26;
+    }
+
     for (const obs of this.obstacles) {
       if (obs.cleared) continue;
       if (!obs.kind.startsWith('train_')) continue;
@@ -1649,6 +1848,10 @@ export class SubwayEngine {
         }
 
         this.handleFrontalCrash('Bateu em um trem!');
+        return;
+      } else if (obs.kind === 'barrier_pillar') {
+        if (dx > 0.72 || Math.abs(obs.z) > 0.78) continue;
+        this.handleFrontalCrash('Bateu na pilastra do túnel!');
         return;
       } else if (obs.kind === 'barrier_low') {
         if (dx > 0.95 || Math.abs(obs.z) > 0.48) continue;
@@ -2199,16 +2402,9 @@ export class SubwayEngine {
       });
     }
 
-    // Toggle bespoke 3D scenery per map across all recycled track chunks
+    // Toggle bespoke 3D scenery per map across all recycled track chunks (respecting active tunnels)
     for (const chunk of this.trackChunks) {
-      const scenery = chunk.group.userData.scenery as
-        | Record<GameMapId, THREE.Group>
-        | undefined;
-      if (!scenery) continue;
-      scenery.classic.visible = mapId === 'classic';
-      scenery.desert.visible = mapId === 'desert';
-      scenery.cybernetic.visible = mapId === 'cybernetic';
-      scenery.christmas.visible = mapId === 'christmas';
+      this.syncChunkVisuals(chunk);
     }
 
     this.applyClimateVisuals(this.nightBlend);

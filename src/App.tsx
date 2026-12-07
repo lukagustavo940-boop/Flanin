@@ -11,6 +11,7 @@ import { MapsModal } from './components/MapsModal';
 import { ModesModal } from './components/ModesModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopModal } from './components/ShopModal';
+import { UpdatesModal } from './components/UpdatesModal';
 import { SoundEngine } from './game/audio';
 import { SubwayEngine } from './game/engine';
 import {
@@ -90,6 +91,7 @@ export default function App() {
   const [modesOpen, setModesOpen] = useState(false);
   const [mapsOpen, setMapsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [wordBanner, setWordBanner] = useState<string | null>(null);
   const [activeOverlayKeys, setActiveOverlayKeys] = useState<Record<KeyOverlayDirection, boolean>>({
@@ -320,12 +322,13 @@ export default function App() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (isLoading) return;
-      if (shopTab !== null || settingsOpen || modesOpen || mapsOpen) {
+      if (shopTab !== null || settingsOpen || modesOpen || mapsOpen || updatesOpen) {
         if (e.code === 'Escape') {
           setShopTab(null);
           setSettingsOpen(false);
           setModesOpen(false);
           setMapsOpen(false);
+          setUpdatesOpen(false);
         }
         return;
       }
@@ -387,14 +390,14 @@ export default function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [hud.phase, isLoading, shopTab, settingsOpen, modesOpen, mapsOpen, setOverlayKeyActive]);
+  }, [hud.phase, isLoading, shopTab, settingsOpen, modesOpen, mapsOpen, updatesOpen, setOverlayKeyActive]);
 
   // Touch & Mouse Swipe Gestures + Menu Tap-to-Start + 3-Tap Hoverboard Activation
   const swipeStartRef = useRef<{ x: number; y: number; handled: boolean; phaseAtDown: string } | null>(null);
   const tapTimestampsRef = useRef<number[]>([]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isLoading || shopTab !== null || settingsOpen || modesOpen || mapsOpen) return;
+    if (isLoading || shopTab !== null || settingsOpen || modesOpen || mapsOpen || updatesOpen) return;
     if (hud.phase !== 'menu' && hud.phase !== 'playing') return;
     if ((e.target as HTMLElement).closest('button')) return;
     swipeStartRef.current = { x: e.clientX, y: e.clientY, handled: false, phaseAtDown: hud.phase };
@@ -431,7 +434,7 @@ export default function App() {
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = swipeStartRef.current;
     swipeStartRef.current = null;
-    if (!start || start.handled || isLoading || shopTab !== null || settingsOpen || modesOpen || mapsOpen) return;
+    if (!start || start.handled || isLoading || shopTab !== null || settingsOpen || modesOpen || mapsOpen || updatesOpen) return;
 
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
@@ -540,18 +543,33 @@ export default function App() {
   };
 
   const handleOpenAlienBox = useCallback((): AlienBoxResult | null => {
-    if (saveRef.current.totalCoins < 670) return null;
+    const usingToken = saveRef.current.yutaniTokensCount > 0;
+    if (!usingToken && saveRef.current.totalCoins < 670) return null;
 
-    const wonYutani = Math.random() < 0.03;
+    const isLucky = Date.now() < (saveRef.current.luckyUntil || 0);
+    const winChance = isLucky ? 0.13 : 0.03;
+    const wonYutani = Math.random() < winChance;
     const alreadyHasYutani = saveRef.current.unlockedCharacters.includes('yutani');
+
+    const deductCost = (prev: PlayerSaveData, bonusCoins: number) => {
+      if (usingToken && prev.yutaniTokensCount > 0) {
+        return {
+          ...prev,
+          yutaniTokensCount: prev.yutaniTokensCount - 1,
+          totalCoins: prev.totalCoins + bonusCoins,
+        };
+      }
+      if (prev.totalCoins < 670) return null;
+      return {
+        ...prev,
+        totalCoins: prev.totalCoins - 670 + bonusCoins,
+      };
+    };
 
     if (wonYutani) {
       soundRef.current?.playKeyOrBox();
       if (alreadyHasYutani) {
-        updateSave((prev) => {
-          if (prev.totalCoins < 670) return prev;
-          return { ...prev, totalCoins: prev.totalCoins - 670 + 1000 };
-        });
+        updateSave((prev) => deductCost(prev, 1000) ?? prev);
         return {
           unlockedYutani: false,
           coinsAwarded: 1000,
@@ -560,11 +578,11 @@ export default function App() {
         };
       }
       updateSave((prev) => {
-        if (prev.totalCoins < 670) return prev;
+        const paid = deductCost(prev, 0);
+        if (!paid) return prev;
         return {
-          ...prev,
-          totalCoins: prev.totalCoins - 670,
-          unlockedCharacters: [...prev.unlockedCharacters, 'yutani'],
+          ...paid,
+          unlockedCharacters: [...paid.unlockedCharacters, 'yutani'],
           selectedCharacter: 'yutani',
         };
       });
@@ -577,18 +595,12 @@ export default function App() {
     }
 
     soundRef.current?.playCoin(3);
-    updateSave((prev) => {
-      if (prev.totalCoins < 670) return prev;
-      return {
-        ...prev,
-        totalCoins: prev.totalCoins - 670 + 200,
-      };
-    });
+    updateSave((prev) => deductCost(prev, 200) ?? prev);
     return {
       unlockedYutani: false,
       coinsAwarded: 200,
       label: '+200 Moedas',
-      detail: 'Você tirou 200 moedas na Caixa Alien 👽 (97%)!',
+      detail: `Você tirou 200 moedas na Caixa Alien 👽 (${isLucky ? '87%' : '97%'})!`,
     };
   }, [updateSave]);
 
@@ -611,11 +623,16 @@ export default function App() {
   const handleStartMysteryRoulette = useCallback((): RouletteSpinResult | null => {
     if (saveRef.current.mysteryBoxesCount <= 0) return null;
 
+    const isLucky = Date.now() < (saveRef.current.luckyUntil || 0);
+    const boostedFlanbotProb = 0.005 + (isLucky ? 0.1 : 0);
+    const coinSliceProb = (1 - boostedFlanbotProb) / 4;
+
     const r = Math.random();
     let acc = 0;
     let sliceIndex = MYSTERY_ROULETTE_SLICES.length - 1;
     for (let i = 0; i < MYSTERY_ROULETTE_SLICES.length; i++) {
-      acc += MYSTERY_ROULETTE_SLICES[i].probability;
+      const slice = MYSTERY_ROULETTE_SLICES[i];
+      acc += slice.kind === 'character' ? boostedFlanbotProb : coinSliceProb;
       if (r < acc) {
         sliceIndex = i;
         break;
@@ -732,7 +749,14 @@ export default function App() {
 
       const ADMIN_CODES: Record<
         string,
-        { coins: number; keys: number; boards: number; boardId?: string }
+        {
+          coins: number;
+          keys: number;
+          boards: number;
+          boxes?: number;
+          yutaniTokens?: number;
+          boardId?: string;
+        }
       > = {
         MOD1: { coins: 100000, keys: 100000, boards: 0 },
         NATAL2026: { coins: 5000, keys: 5000, boards: 0 },
@@ -743,6 +767,10 @@ export default function App() {
         DAVI: { coins: 0, keys: 67000, boards: 0 },
         SAYMON: { coins: 0, keys: 0, boards: 67000 },
         ABACATE: { coins: 0, keys: 0, boards: 0, boardId: 'la_gold' },
+        GOTCHA: { coins: 37000, keys: 0, boards: 0 },
+        DANTE: { coins: 50000, keys: 0, boards: 0 },
+        UPDATE1: { coins: 0, keys: 0, boards: 0, yutaniTokens: 10, boxes: 10 },
+        SUPORTMOB: { coins: 0, keys: 0, boards: 0 },
       };
 
       const reward = ADMIN_CODES[code];
@@ -763,6 +791,8 @@ export default function App() {
         };
       }
 
+      const LUCKY_DURATION_MS = 15 * 60 * 1000;
+
       updateSave(
         (prev) => {
           if (prev.redeemedCodes.includes(code)) return prev;
@@ -770,11 +800,16 @@ export default function App() {
             reward.boardId && !prev.unlockedBoards.includes(reward.boardId)
               ? [...prev.unlockedBoards, reward.boardId]
               : prev.unlockedBoards;
+          const now = Date.now();
+          const luckyBase = Math.max(prev.luckyUntil || 0, now);
           return {
             ...prev,
             totalCoins: prev.totalCoins + reward.coins,
             totalKeys: prev.totalKeys + reward.keys,
             hoverboardsCount: prev.hoverboardsCount + reward.boards,
+            mysteryBoxesCount: prev.mysteryBoxesCount + (reward.boxes || 0),
+            yutaniTokensCount: (prev.yutaniTokensCount || 0) + (reward.yutaniTokens || 0),
+            luckyUntil: luckyBase + LUCKY_DURATION_MS,
             unlockedBoards: nextUnlockedBoards,
             selectedBoard: reward.boardId ? reward.boardId : prev.selectedBoard,
             redeemedCodes: [...prev.redeemedCodes, code],
@@ -788,13 +823,22 @@ export default function App() {
       if (reward.coins > 0) rewards.push(`+${reward.coins.toLocaleString('pt-BR')} Moedas`);
       if (reward.keys > 0) rewards.push(`+${reward.keys.toLocaleString('pt-BR')} Chaves`);
       if (reward.boards > 0) rewards.push(`+${reward.boards.toLocaleString('pt-BR')} Pranchas`);
+      if (reward.yutaniTokens && reward.yutaniTokens > 0) {
+        rewards.push(`+${reward.yutaniTokens} Token Yutani 👽`);
+      }
+      if (reward.boxes && reward.boxes > 0) {
+        rewards.push(`+${reward.boxes} Giros Boombot`);
+      }
       if (reward.boardId === 'la_gold') rewards.push('Prancha La Gold 💎');
+      rewards.push('4x Lucky (+10% · 15 min)');
 
       return {
         success: true,
         code,
         message: `Código ${code} resgatado com sucesso!`,
         rewards,
+        yutaniTokens: reward.yutaniTokens,
+        luckyMinutes: 15,
       };
     },
     [updateSave],
@@ -922,6 +966,7 @@ export default function App() {
         onOpenModes={() => setModesOpen(true)}
         onOpenMaps={() => setMapsOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenUpdates={() => setUpdatesOpen(true)}
         onOpenShop={(tab = 'characters') => setShopTab(tab)}
       />
 
@@ -984,6 +1029,14 @@ export default function App() {
           onToggleFullscreen={handleToggleFullscreen}
           onUpdate={handleUpdateSettings}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {/* Updates 0.3 Modal */}
+      {updatesOpen && (
+        <UpdatesModal
+          uiTheme={saveData.settings.uiTheme}
+          onClose={() => setUpdatesOpen(false)}
         />
       )}
 

@@ -72,6 +72,8 @@ export interface CodeRedeemResult {
   code: string;
   message: string;
   rewards?: string[];
+  yutaniTokens?: number;
+  luckyMinutes?: number;
 }
 
 export interface HoverboardPreset {
@@ -152,6 +154,8 @@ export interface PlayerSaveData {
   headstartsCount: number;
   boostersCount: number;
   mysteryBoxesCount: number;
+  yutaniTokensCount: number;
+  luckyUntil: number;
   unlockedCharacters: string[];
   selectedCharacter: string;
   unlockedBoards: string[];
@@ -254,6 +258,32 @@ export const SURFER_CHARACTERS: SurferCharacter[] = [
     shoeColor: '#f97316',
     skinColor: '#eab308',
     backTag: 'BOT',
+  },
+  {
+    id: 'rukia',
+    name: 'Rukia',
+    tagline: 'Vestido com babado, faixa branca e espada prata',
+    price: 1400,
+    hoodieColor: '#0f172a',
+    hoodieAccent: '#f8fafc',
+    capColor: '#090d16',
+    pantsColor: '#0f172a',
+    shoeColor: '#e2e8f0',
+    skinColor: '#f8d5bd',
+    backTag: 'SOUL',
+  },
+  {
+    id: 'gojo',
+    name: 'Gojo',
+    tagline: 'Cabelo branco espetado, faixa preta e gola alta',
+    price: 1600,
+    hoodieColor: '#111827',
+    hoodieAccent: '#312e81',
+    capColor: '#f8fafc',
+    pantsColor: '#0f172a',
+    shoeColor: '#1e293b',
+    skinColor: '#f7d4bc',
+    backTag: 'LIMIT',
   },
 ];
 
@@ -441,6 +471,25 @@ export const UI_THEMES: { id: UiThemeId; name: string; desc: string }[] = [
   { id: 'transparent', name: 'Transparente', desc: 'Menus translúcidos leves' },
   { id: 'rainbow', name: 'Rainbow', desc: 'Cores arco-íris vibrantes' },
   { id: 'basic', name: 'Basic', desc: 'Simples e limpo' },
+];
+
+export interface UpdateLogEntry {
+  version: string;
+  items: string[];
+  followTag: string;
+}
+
+export const UPDATE_LOGS: UpdateLogEntry[] = [
+  {
+    version: 'Update 0.3',
+    items: [
+      'New sistem lucky',
+      '2 skins',
+      'New cods',
+      'Bugfix',
+    ],
+    followTag: 'Follow @d4ntew5.am',
+  },
 ];
 
 

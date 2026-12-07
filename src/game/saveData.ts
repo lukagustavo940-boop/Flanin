@@ -55,6 +55,8 @@ export function getDefaultSaveData(): PlayerSaveData {
     headstartsCount: 3,
     boostersCount: 3,
     mysteryBoxesCount: 1,
+    yutaniTokensCount: 0,
+    luckyUntil: 0,
     unlockedCharacters: ['jake'],
     selectedCharacter: 'jake',
     unlockedBoards: ['classic'],
@@ -150,6 +152,14 @@ export function loadSaveData(): PlayerSaveData {
       redeemedCodes: Array.isArray(parsed.redeemedCodes)
         ? parsed.redeemedCodes.filter((c): c is string => typeof c === 'string')
         : [],
+      yutaniTokensCount:
+        typeof parsed.yutaniTokensCount === 'number' && parsed.yutaniTokensCount >= 0
+          ? parsed.yutaniTokensCount
+          : 0,
+      luckyUntil:
+        typeof parsed.luckyUntil === 'number' && parsed.luckyUntil > 0
+          ? parsed.luckyUntil
+          : 0,
       missions: loadedMissions,
       wordCollected:
         Array.isArray(parsed.wordCollected) && parsed.wordCollected.length === 4

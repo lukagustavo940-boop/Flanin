@@ -95,6 +95,26 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const [isOpeningAlien, setIsOpeningAlien] = useState(false);
   const [codeInput, setCodeInput] = useState('');
   const [codeResult, setCodeResult] = useState<CodeRedeemResult | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const luckyMsRemaining = Math.max(0, (saveData.luckyUntil || 0) - nowMs);
+  const isLuckyActive = luckyMsRemaining > 0;
+  const luckyMinutes = Math.floor(Math.ceil(luckyMsRemaining / 1000) / 60);
+  const luckySeconds = Math.ceil(luckyMsRemaining / 1000) % 60;
+  const luckyTimerLabel = `${String(luckyMinutes).padStart(2, '0')}:${String(luckySeconds).padStart(2, '0')}`;
+  const yutaniChanceLabel = isLuckyActive ? '13%' : '3%';
+  const yutaniCoinChanceLabel = isLuckyActive ? '87%' : '97%';
+  const boombotChanceLabel = isLuckyActive ? '10,5%' : '0,5%';
+  const boombotCoinChanceLabel = isLuckyActive ? '89,5%' : '99,5%';
+
+  useEffect(() => {
+    if ((saveData.luckyUntil || 0) <= Date.now()) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [saveData.luckyUntil]);
 
   const pendingResultRef = useRef<RouletteSpinResult | null>(null);
   const spinTimerRef = useRef<number | null>(null);
@@ -187,8 +207,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     }, 3100);
   };
 
+  const canOpenAlienBox = saveData.yutaniTokensCount > 0 || saveData.totalCoins >= 670;
+
   const handleTriggerAlienBox = () => {
-    if (isOpeningAlien || saveData.totalCoins < 670) return;
+    if (isOpeningAlien || !canOpenAlienBox) return;
     setAlienResult(null);
     setIsOpeningAlien(true);
 
@@ -368,7 +390,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         className="px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-colors cursor-pointer"
                       >
                         <span>👽</span>
-                        Caixa (670)
+                        {saveData.yutaniTokensCount > 0
+                          ? `Tokens (${saveData.yutaniTokensCount})`
+                          : `Caixa (${yutaniChanceLabel})`}
                       </button>
                     ) : char.mysteryOnly ? (
                       <button
@@ -376,7 +400,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         className="px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 bg-purple-500 hover:bg-purple-400 text-white transition-colors cursor-pointer"
                       >
                         <Gift className="w-3.5 h-3.5" />
-                        Roleta (0,5%)
+                        Roleta ({boombotChanceLabel})
                       </button>
                     ) : (
                       <button
@@ -503,6 +527,19 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
           {tab === 'upgrades' && (
             <div className="space-y-5">
+              {isLuckyActive && (
+                <div className="p-3.5 rounded-2xl bg-amber-400/20 border-2 border-amber-300 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-amber-200 text-xs sm:text-sm font-bold">
+                    <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
+                    <span>
+                      4x LUCKY ATIVO: +10% de chance na Roleta Boombot ({boombotChanceLabel}) e na Caixa Yutani ({yutaniChanceLabel})!
+                    </span>
+                  </div>
+                  <span className="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-mono-num text-xs font-black">
+                    {luckyTimerLabel}
+                  </span>
+                </div>
+              )}
               {/* Dobro Coin Permanent Shop Item (5000 coins) */}
               <div className="p-4 rounded-2xl bg-amber-950/60 border-2 border-amber-400/80 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5 min-w-0">
@@ -571,7 +608,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 )}
               </div>
 
-              {/* Yutani Alien Box (670 coins: 3% Token Yutani 👽, 97% 200 coins) */}
+              {/* Yutani Alien Box (670 coins or 1 Token Yutani: 3% + 10% w/ 4x Lucky) */}
               <div className="p-5 rounded-2xl bg-slate-950/85 border-2 border-cyan-400/60 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="flex items-center gap-4 min-w-0">
                   <div
@@ -586,6 +623,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       <h3 className="font-display text-xl text-cyan-300 tracking-wide">
                         CAIXA ALIEN DA YUTANI
                       </h3>
+                      {saveData.yutaniTokensCount > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-amber-400/25 border border-amber-300/60 text-amber-200 text-[11px] font-bold font-mono-num">
+                          {saveData.yutaniTokensCount} {saveData.yutaniTokensCount === 1 ? 'Token' : 'Tokens'}
+                        </span>
+                      )}
                       {saveData.unlockedCharacters.includes('yutani') && (
                         <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">
                           Yutani Desbloqueada
@@ -593,7 +635,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       )}
                     </div>
                     <p className="text-xs text-slate-300 leading-relaxed">
-                      <strong className="text-cyan-300">3% de chance</strong> de vir o <strong className="text-white">Token Yutani 👽</strong> e desbloquear a personagem, e <strong className="text-amber-300">97%</strong> de vir <strong className="text-white">200 moedas</strong>.
+                      <strong className="text-cyan-300">{yutaniChanceLabel} de chance</strong>{isLuckyActive ? ' (4x Lucky +10%)' : ''} de vir o <strong className="text-white">Token Yutani 👽</strong> e desbloquear a personagem, e <strong className="text-amber-300">{yutaniCoinChanceLabel}</strong> de vir <strong className="text-white">200 moedas</strong>.
                     </p>
                     {alienResult && (
                       <div className="mt-2 p-2.5 rounded-lg bg-cyan-950/90 border border-cyan-400 flex items-center justify-between gap-3">
@@ -613,16 +655,20 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 </div>
 
                 <button
-                  disabled={isOpeningAlien || saveData.totalCoins < 670}
+                  disabled={isOpeningAlien || !canOpenAlienBox}
                   onClick={handleTriggerAlienBox}
                   className={`px-5 py-3 rounded-xl text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
-                    !isOpeningAlien && saveData.totalCoins >= 670
+                    !isOpeningAlien && canOpenAlienBox
                       ? 'bg-cyan-400 hover:bg-cyan-300 text-slate-950'
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                   }`}
                 >
                   <Coins className="w-4 h-4" />
-                  {isOpeningAlien ? 'Abrindo...' : 'Abrir Caixa (670)'}
+                  {isOpeningAlien
+                    ? 'Abrindo...'
+                    : saveData.yutaniTokensCount > 0
+                    ? `Abrir (1 Token · ${saveData.yutaniTokensCount})`
+                    : 'Abrir Caixa (670)'}
                 </button>
               </div>
 
@@ -715,7 +761,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   </div>
 
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Gire a roleta com suas Caixas Misteriosas: <strong className="text-amber-300">0,5% de chance</strong> de ganhar o robô arco-íris <strong className="text-white">Flanbot</strong> e <strong className="text-sky-300">99,5%</strong> em prêmios de <strong className="text-white">100, 200, 500 ou 1.000 moedas</strong>.
+                    Gire a roleta com suas Caixas Misteriosas: <strong className="text-amber-300">{boombotChanceLabel} de chance</strong>{isLuckyActive ? ' (4x Lucky +10%)' : ''} de ganhar o robô arco-íris <strong className="text-white">Flanbot</strong> e <strong className="text-sky-300">{boombotCoinChanceLabel}</strong> em prêmios de <strong className="text-white">100, 200, 500 ou 1.000 moedas</strong>.
                   </p>
 
                   <div className="flex flex-wrap gap-2 pt-1">
@@ -967,10 +1013,20 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       RESGATAR CÓDIGO
                     </h3>
                     <p className="text-xs text-emerald-200/85">
-                      Insira um código enviado pelo administrador. Cada código só pode ser resgatado uma vez.
+                      Insira um código enviado pelo administrador. Cada código só pode ser resgatado uma vez e ativa 15 min de 4x Lucky (+10% na roleta Boombot e Caixa Yutani).
                     </p>
                   </div>
                 </div>
+
+                {isLuckyActive && (
+                  <div className="p-3 rounded-xl bg-amber-400/20 border border-amber-300/70 flex items-center justify-between gap-2 text-xs font-bold text-amber-200">
+                    <span className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+                      4x Lucky Ativo (+10% Yutani e Roleta Boombot)
+                    </span>
+                    <span className="font-mono-num text-amber-300">{luckyTimerLabel}</span>
+                  </div>
+                )}
 
                 <form
                   onSubmit={(e) => {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUp,
@@ -11,6 +11,7 @@ import {
   Magnet,
   Map as MapIcon,
   Maximize2,
+  Megaphone,
   Minimize2,
   Moon,
   Pause,
@@ -21,6 +22,7 @@ import {
   Shield,
   ShoppingBag,
   Snowflake,
+  Sparkles,
   Star,
   Sun,
   Target,
@@ -52,6 +54,7 @@ interface GameHudProps {
   onOpenModes: () => void;
   onOpenMaps: () => void;
   onOpenSettings: () => void;
+  onOpenUpdates: () => void;
   onOpenShop: (tab?: 'characters' | 'boards' | 'upgrades' | 'missions') => void;
 }
 
@@ -61,6 +64,13 @@ function formatStopwatch(seconds: number): string {
   const secs = Math.floor(safe % 60);
   const tenths = Math.floor((safe * 10) % 10);
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+}
+
+function formatLuckyTimer(msRemaining: number): string {
+  const totalSec = Math.max(0, Math.ceil(msRemaining / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export const GameHud: React.FC<GameHudProps> = ({
@@ -81,8 +91,22 @@ export const GameHud: React.FC<GameHudProps> = ({
   onOpenModes,
   onOpenMaps,
   onOpenSettings,
+  onOpenUpdates,
   onOpenShop,
 }) => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const luckyMsRemaining = Math.max(0, (saveData.luckyUntil || 0) - nowMs);
+  const isLuckyActive = luckyMsRemaining > 0;
+
+  useEffect(() => {
+    if ((saveData.luckyUntil || 0) <= Date.now()) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [saveData.luckyUntil]);
+
   const formattedScore = String(hud.score).padStart(6, '0');
   const isNoCoin = saveData.gameMode === 'no_coin';
   const isTraining = saveData.gameMode === 'training';
@@ -131,6 +155,23 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </span>
               )}
             </button>
+            <button
+              onClick={onOpenUpdates}
+              aria-label="Novidades e Updates"
+              className={`h-11 px-3.5 rounded-xl flex items-center gap-2 transition-colors cursor-pointer shadow-lg text-sm font-bold whitespace-nowrap ${theme.hudPill}`}
+            >
+              <Megaphone className="w-4 h-4 text-amber-300" />
+              <span>Updates</span>
+              <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">
+                0.3
+              </span>
+            </button>
+            {isLuckyActive && (
+              <div className="h-11 px-3 rounded-xl bg-amber-400/95 border-2 border-white text-slate-950 flex items-center gap-1.5 shadow-lg text-xs font-black font-mono-num whitespace-nowrap">
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>4x LUCKY {formatLuckyTimer(luckyMsRemaining)}</span>
+              </div>
+            )}
           </div>
 
           <div className={`pointer-events-auto flex items-center gap-3 rounded-xl px-4 py-2.5 shadow-lg font-mono-num text-sm ${theme.hudPill}`}>
